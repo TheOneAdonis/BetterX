@@ -454,10 +454,11 @@
   }
 
   // ── 帖子内容提取 ──────────────────────────────────────────────────
-  function getStatusLink(article) {
+  function getStatusLink(article, ownArticleOnly = false) {
     const anchors = [...article.querySelectorAll('a[href*="/status/"]')];
-    if (!anchors.length) return null;
-    const best = anchors.find((a) => /\/status\/\d+($|\?)/.test(a.getAttribute('href') || '')) || anchors[0];
+    const candidates = ownArticleOnly ? anchors.filter((anchor) => anchor.closest('article') === article) : anchors;
+    if (!candidates.length) return null;
+    const best = candidates.find((a) => /\/status\/\d+($|\?)/.test(a.getAttribute('href') || '')) || candidates[0];
     const href = best.getAttribute('href');
     if (!href) return null;
     return normalizeUrl(new URL(href, location.origin).toString());

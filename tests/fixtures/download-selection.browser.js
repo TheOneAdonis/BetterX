@@ -49,6 +49,46 @@
     downloadZipNameTemplate:'{用户ID}_{帖子ID}',downloadNameRegex:'',downloadNameReplacement:'',hideAdultSpam:false});
 
   window.__runDownloadSelectionTests = async(api,check) => {
+    await check('download SVG stays unique through nested posts and action row replacement',async()=>{
+      configure(api);
+      const outer=makePost(api,'410010',[]);
+      const originalRow=outer.querySelector('[role="group"]');
+      const inner=makePost(api,'410011',[photo('nested')]);
+      const innerButton=inner.querySelector('.BetterX-dl-btn');
+      outer.prepend(inner);
+      const ownControls=article=>[...article.querySelectorAll('.BetterX-download-controls')]
+        .filter(control=>control.closest('article')===article);
+      try{
+        api.injectDownloadButtons(outer);
+        assert(ownControls(outer).length===0,'Nested media gave its parent a download button');
+        assert(inner.contains(innerButton),'The parent moved the nested post’s button');
+        api.registerMedia('410010',[photo('outer')]);
+        api.injectDownloadButtons(outer);
+        const [control]=ownControls(outer);
+        const button=control.querySelector('.BetterX-dl-btn');
+        const icon=button.querySelector('svg');
+        assert(icon && button.getAttribute('aria-label'),'An idle button must have an SVG and a label as soon as it is inserted');
+        assert(control.dataset.statusId==='410010','The parent used the nested post’s status link');
+        assert(icon.closest('[role="group"]')===originalRow,'The parent used the nested action row');
+        api.startObserver();
+        originalRow.prepend(control.cloneNode(true));
+        await sleep(175);
+        api.refreshDownloadUi();
+        assert(ownControls(outer).length===1 && ownControls(outer)[0]===control,'A rescan did not keep the bound control and remove its duplicate');
+        assert(button.querySelector('svg')===icon,'An idle refresh replaced the SVG');
+        const newRow=originalRow.cloneNode(true);
+        originalRow.replaceWith(newRow);
+        await sleep(175);
+        const [current]=ownControls(outer);
+        assert(ownControls(outer).length===1 && current.parentElement===newRow,'Replacing the action row left duplicate controls');
+        current.querySelector('button').dispatchEvent(new MouseEvent('click',{bubbles:true,cancelable:true,shiftKey:true}));
+        assert(picker(),'The replacement control did not have working click handlers');
+      }finally{
+        api.state.observer.disconnect();api.state.observerCleanup();api.state.viewObserver?.disconnect();
+        api.closeDownloadMediaPicker();outer.remove();
+      }
+    });
+
     await check('mixed media picker sends only checked GIF/video items through the ZIP pipeline',async()=>{
       configure(api);api.setSettingsPartial({trackDownloadedPosts:true,silentDownload:true});
       const io=transport(api),article=makePost(api,'410001',mixed());
